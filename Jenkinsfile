@@ -1,0 +1,104 @@
+pipeline {
+    agent any
+
+    tools {
+        maven 'maven'
+    }
+
+    environment {
+        AWS_REGION = 'us-west-2'
+        S3_BUCKET = 'mayurcbzzz.space'
+        IMAGE_TAG = "${BUILD_NUMBER}"
+    }
+
+    stages {
+        stage('Git Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/mayurpandit25/student-management-v2.git'
+            }
+        }
+
+        stage('Compile') {
+            steps {
+                sh 'mvn clean compile'
+            }
+        }
+
+        stage('Unit Testing') {
+            steps {
+                sh 'mvn test'
+
+                junit allowEmptyResults: true,
+                    testResults: '**/target/surefire-reports/*.xml'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn package -DskipTests'
+            }
+        }
+
+        stage('Archive Artifact') {
+            steps {
+                archiveArtifacts artifacts: '**/target/*.war', fingerprint: true
+            }
+        }
+
+        stage('Upload Artifact to S3') {
+            steps {
+                sh '''
+                    aws s3 cp target/*.war s3://${S3_BUCKET}/Artifacts/student-${BUILD_NUMBER}.war --region ${AWS_REGION}
+                '''
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('sonar') {
+                    sh 'mvn sonar:sonar'
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build --no-cache -t student:${IMAGE_TAG} .
+                '''
+            }
+        }
+
+        stage('Trivy Image Scan') {
+            steps {
+                sh '''
+                    trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 student:${IMAGE_TAG} 
+                '''
+            }
+        }
+    }
+
+    post {
+
+        success {
+            echo 'CI/CD Pipeline Executed Successfully!'
+        }
+
+        failure {
+            echo 'CI/CD Pipeline Failed!'
+        }
+
+        always {
+            echo 'Pipeline Execution Completed.'
+        }
+    }
+}

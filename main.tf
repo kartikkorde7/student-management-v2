@@ -83,11 +83,21 @@ resource "aws_iam_role" "eks_cluster_role" {
   })
 }
 
-# Attach EKS Cluster Policy
+# ----------------------------------------
+# Attach Four EKS Cluster Policies
+# ----------------------------------------
 
-resource "aws_iam_role_policy_attachment" "eks_cluster_policy" {
+resource "aws_iam_role_policy_attachment" "eks_cluster_policies" {
+
+  for_each = toset([
+    "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy",
+    "arn:aws:iam::aws:policy/AmazonEKSComputePolicy",
+    "arn:aws:iam::aws:policy/AmazonEKSNetworkingPolicy",
+    "arn:aws:iam::aws:policy/AmazonEKSLoadBalancingPolicy"
+  ])
+
   role       = aws_iam_role.eks_cluster_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+  policy_arn = each.value
 }
 
 # ----------------------------------------
@@ -117,6 +127,7 @@ resource "aws_iam_role" "node_role" {
 # ----------------------------------------
 
 resource "aws_iam_role_policy_attachment" "node_policies" {
+
   for_each = toset([
     "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
     "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
@@ -146,17 +157,16 @@ resource "aws_eks_cluster" "mycluster" {
   vpc_config {
     subnet_ids = data.aws_subnets.default.ids
 
-    # Public API endpoint for Jenkins connectivity
     endpoint_public_access  = true
     endpoint_private_access = false
 
     # Temporary lab setting.
-    # Restrict this to Jenkins worker's public IP in production.
+    # Restrict to Jenkins worker's public IP for security.
     public_access_cidrs = ["0.0.0.0/0"]
   }
 
   depends_on = [
-    aws_iam_role_policy_attachment.eks_cluster_policy
+    aws_iam_role_policy_attachment.eks_cluster_policies
   ]
 }
 

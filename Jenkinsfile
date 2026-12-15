@@ -6,6 +6,7 @@ pipeline {
     }
 
     environment {
+        my_aws_credential = credentials('aws-access')
         AWS_REGION = 'us-west-2'
         S3_BUCKET = 'mayurcbzzz.space'
         IMAGE_TAG = "${BUILD_NUMBER}"

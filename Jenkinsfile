@@ -6,8 +6,10 @@ pipeline {
     }
 
     environment {
-        my_aws_credential = credentials('aws-cred')
         AWS_REGION = 'us-west-2'
+        AWS_ACCOUNT_ID = '905772075566'
+        ECR_REPO = '905772075566.dkr.ecr.us-west-2.amazonaws.com/student'
+        EKS_CLUSTER = 'my-eks-cluster'
         S3_BUCKET = 'mayurcbzzz.space'
         IMAGE_TAG = "${BUILD_NUMBER}"
     }
@@ -71,6 +73,14 @@ pipeline {
             }
         }
 
+        stage('Trivy Filesystem Scan') {
+            steps {
+                sh '''
+                    trivy fs --severity HIGH,CRITICAL --exit-code 0 .
+                '''
+            }
+        }
+
         stage('Docker Build') {
             steps {
                 sh '''
@@ -86,6 +96,16 @@ pipeline {
                 '''
             }
         }
+
+        stage('Push Image to ECR') {
+            steps {
+                sh '''
+                    aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+                    docker tag student:${IMAGE_TAG} ${ECR_REPO}:${IMAGE_TAG}
+                    docker push ${ECR_REPO}:${IMAGE_TAG}
+                '''
+            }
+        }     
     }
 
     post {

@@ -106,7 +106,28 @@ pipeline {
                     docker push ${ECR_REPO}:${IMAGE_TAG}
                 '''
             }
-        }     
+        } 
+
+        stage('Deploy to EKS') {
+            steps {
+                sh '''
+                    aws eks update-kubeconfig --name ${EKS_CLUSTER} --region ${AWS_REGION}
+                    sed -i "s|image: .*|image: ${ECR_REPO}:${IMAGE_TAG}|" k8s/deployment.yaml
+                    kubectl apply -f k8s/
+                '''
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                    kubectl get deployments
+                    kubectl get pods -o wide
+                    kubectl get svc -o wide
+                    kubectl get hpa
+                '''
+            }
+        }
     }
 
     post {

@@ -1,7 +1,6 @@
 pipeline {
     agent any
-    }
-
+    
     environment {
         my_aws_cred = credentials('aws-cred')
     }

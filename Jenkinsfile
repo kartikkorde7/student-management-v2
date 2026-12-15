@@ -6,7 +6,7 @@ pipeline {
     }
 
     environment {
-        my_aws_credential = credentials('aws-access')
+        my_aws_credential = credentials('aws-cred')
         AWS_REGION = 'us-west-2'
         AWS_ACCOUNT_ID = '905772075566'
         ECR_REPO = '905772075566.dkr.ecr.us-west-2.amazonaws.com/student'

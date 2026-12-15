@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+
+<module name="Checker">
+
+    <!-- Check for tab characters -->
+    <module name="FileTabCharacter"/>
+
+    <!-- Check for newline at end of file -->
+    <module name="NewlineAtEndOfFile"/>
+
+</module>

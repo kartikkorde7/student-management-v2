@@ -146,8 +146,13 @@ resource "aws_eks_cluster" "mycluster" {
   vpc_config {
     subnet_ids = data.aws_subnets.default.ids
 
+    # Public API endpoint for Jenkins connectivity
     endpoint_public_access  = true
-    endpoint_private_access = true
+    endpoint_private_access = false
+
+    # Temporary lab setting.
+    # Restrict this to Jenkins worker's public IP in production.
+    public_access_cidrs = ["0.0.0.0/0"]
   }
 
   depends_on = [

@@ -23,6 +23,12 @@ pipeline {
             }
         }
 
+        stage('Code Linting') {
+            steps {
+                sh 'mvn checkstyle:check'
+            }
+        }
+
         stage('Compile') {
             steps {
                 sh 'mvn clean compile'

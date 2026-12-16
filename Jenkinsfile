@@ -18,8 +18,7 @@ pipeline {
     stages {
         stage('Git Checkout') {
             steps {
-                git branch: 'main',
-                    url: 'https://github.com/mayurpandit25/student-management-v2.git'
+                git branch: 'main', url: 'https://github.com/mayurpandit25/student-management-v2.git'
             }
         }
 
@@ -99,7 +98,17 @@ pipeline {
         stage('Trivy Image Scan') {
             steps {
                 sh '''
-                    trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 student:${IMAGE_TAG} 
+                    trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 student:${IMAGE_TAG}
+                '''
+            }
+        }
+
+        stage('Docker Deployment') {
+            steps {
+                sh '''
+                    docker rm -f student-container || true
+                    docker run -d --name student-container -p 8081:8080 student:${IMAGE_TAG}
+                    sleep 15
                 '''
             }
         }
@@ -112,7 +121,19 @@ pipeline {
                     docker push ${ECR_REPO}:${IMAGE_TAG}
                 '''
             }
-        } 
+        }
+
+        stage('Manual Approval') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    input(
+                        message: 'Docker deployment completed. Approve Kubernetes deployment?',
+                        ok: 'Approve Deployment',
+                        submitter: 'admin,devops-team'
+                    )
+                }
+            }
+        }
 
         stage('Deploy to EKS') {
             steps {
@@ -137,7 +158,6 @@ pipeline {
     }
 
     post {
-
         success {
             echo 'CI/CD Pipeline Executed Successfully!'
         }

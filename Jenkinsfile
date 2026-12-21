@@ -7,18 +7,20 @@ pipeline {
 
     environment {
         my_aws_credential = credentials('aws-cred')
-        AWS_REGION = 'us-west-2'
+        AWS_REGION = 'ap-south-1'
         AWS_ACCOUNT_ID = '905772075566'
-        ECR_REPO = '905772075566.dkr.ecr.us-west-2.amazonaws.com/student'
+        ECR_REPO = '905772075566.dkr.ecr.ap-south-1.amazonaws.com/student-green'
         EKS_CLUSTER = 'my-eks-cluster'
-        S3_BUCKET = 'mayurcbzzz.space'
-        IMAGE_TAG = "${BUILD_NUMBER}"
+        S3_BUCKET = 'blue-pipeline-bucket'
+        IMAGE_TAG = "green-${BUILD_NUMBER}"
     }
 
     stages {
+
         stage('Git Checkout') {
             steps {
-                git branch: 'main', url: 'https://github.com/mayurpandit25/student-management-v2.git'
+                git branch: 'main',
+                    url: 'https://github.com/mayurpandit25/student-management-v2.git'
             }
         }
 
@@ -38,7 +40,7 @@ pipeline {
             steps {
                 sh 'mvn test'
 
-                junit allowEmptyResults: true,
+                junit allowEmptyResults: false,
                     testResults: '**/target/surefire-reports/*.xml'
             }
         }
@@ -51,14 +53,17 @@ pipeline {
 
         stage('Archive Artifact') {
             steps {
-                archiveArtifacts artifacts: '**/target/*.war', fingerprint: true
+                archiveArtifacts artifacts: '**/target/*.war',
+                    fingerprint: true
             }
         }
 
         stage('Upload Artifact to S3') {
             steps {
                 sh '''
-                    aws s3 cp target/*.war s3://${S3_BUCKET}/Artifacts/student-${BUILD_NUMBER}.war --region ${AWS_REGION}
+                    aws s3 cp target/*.war \
+                    s3://${S3_BUCKET}/Green/Artifacts/student-${BUILD_NUMBER}.war \
+                    --region ${AWS_REGION}
                 '''
             }
         }
@@ -98,7 +103,9 @@ pipeline {
         stage('Trivy Image Scan') {
             steps {
                 sh '''
-                    trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 student:${IMAGE_TAG}
+                    trivy image --scanners vuln \
+                    --severity HIGH,CRITICAL \
+                    --exit-code 0 student:${IMAGE_TAG}
                 '''
             }
         }
@@ -106,9 +113,15 @@ pipeline {
         stage('Docker Deployment') {
             steps {
                 sh '''
-                    docker rm -f student-container || true
-                    docker run -d --name student-container -p 8081:8080 student:${IMAGE_TAG}
+                    docker rm -f student-green-container || true
+
+                    docker run -d \
+                    -p 8082:8080 \
+                    --name student-green-container \
+                    student:${IMAGE_TAG}
+
                     sleep 15
+                    docker ps
                 '''
             }
         }
@@ -116,42 +129,37 @@ pipeline {
         stage('Push Image to ECR') {
             steps {
                 sh '''
-                    aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+                    aws ecr get-login-password \
+                    --region ${AWS_REGION} | docker login \
+                    --username AWS \
+                    --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+
                     docker tag student:${IMAGE_TAG} ${ECR_REPO}:${IMAGE_TAG}
                     docker push ${ECR_REPO}:${IMAGE_TAG}
                 '''
             }
         }
 
-        stage('Manual Approval') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    input(
-                        message: 'Docker deployment completed. Approve Kubernetes deployment?',
-                        ok: 'Approve Deployment',
-                        submitter: 'admin,devops-team'
-                    )
-                }
-            }
-        }
-
-        stage('Deploy to EKS') {
+        stage('Deploy Green Environment to EKS') {
             steps {
                 sh '''
                     aws eks update-kubeconfig --name ${EKS_CLUSTER} --region ${AWS_REGION}
-                    sed -i "s|image: .*|image: ${ECR_REPO}:${IMAGE_TAG}|" k8s/deployment.yaml
+                    sed -i "s|IMAGE_PLACEHOLDER|${ECR_REPO}:${IMAGE_TAG}|" k8s/deployment.yaml
                     kubectl apply -f k8s/
                 '''
             }
         }
 
-        stage('Verify Deployment') {
+        stage('Verify Green Deployment') {
             steps {
                 sh '''
-                    kubectl get deployments
-                    kubectl get pods -o wide
-                    kubectl get svc -o wide
-                    kubectl get hpa
+                    kubectl rollout status deployment/student-green --timeout=180s
+                    kubectl get deployment student-green
+                    kubectl get pods -l version=green -o wide
+                    kubectl get svc student-green-svc
+                    kubectl get hpa student-green-hpa
+                    echo "Green Image:"
+                    kubectl get deployment student-green -o=jsonpath='{.spec.template.spec.containers[*].image}'
                 '''
             }
         }
@@ -159,15 +167,15 @@ pipeline {
 
     post {
         success {
-            echo 'CI/CD Pipeline Executed Successfully!'
+            echo 'Green Environment CI/CD Pipeline Executed Successfully!'
         }
 
         failure {
-            echo 'CI/CD Pipeline Failed!'
+            echo 'Green Environment CI/CD Pipeline Failed!'
         }
 
         always {
-            echo 'Pipeline Execution Completed.'
+            echo 'Green Pipeline Execution Completed.'
         }
     }
 }
